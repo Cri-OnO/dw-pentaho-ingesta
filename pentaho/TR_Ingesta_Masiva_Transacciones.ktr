@@ -1,0 +1,312 @@
+<?xml version='1.0' encoding='utf-8'?>
+<transformation>
+  <info>
+    <name>TR_Ingesta_Masiva_Transacciones</name>
+    <description>Ingesta incremental desde PostgreSQL hacia staging</description>
+    <trans_type>Normal</trans_type>
+    <size_rowset>10000</size_rowset>
+  </info>
+  <connection>
+    <name>Origen OLTP</name>
+    <server>${PGHOST}</server>
+    <type>POSTGRESQL</type>
+    <access>Native</access>
+    <database>db_origen_oltp</database>
+    <port>${PGPORT}</port>
+    <username>${PGUSER}</username>
+    <password>${PDI_PG_PASSWORD}</password>
+  </connection>
+  <connection>
+    <name>Destino staging</name>
+    <server>${PGHOST}</server>
+    <type>POSTGRESQL</type>
+    <access>Native</access>
+    <database>db_dw_staging</database>
+    <port>${PGPORT}</port>
+    <username>${PGUSER}</username>
+    <password>${PDI_PG_PASSWORD}</password>
+  </connection>
+  <order>
+    <hop>
+      <from>Marca de agua</from>
+      <to>Leer versiones</to>
+      <enabled>Y</enabled>
+    </hop>
+    <hop>
+      <from>Leer versiones</from>
+      <to>Definir tipos</to>
+      <enabled>Y</enabled>
+    </hop>
+    <hop>
+      <from>Definir tipos</from>
+      <to>Normalizar N/A</to>
+      <enabled>Y</enabled>
+    </hop>
+    <hop>
+      <from>Normalizar N/A</from>
+      <to>Imputar nulos</to>
+      <enabled>Y</enabled>
+    </hop>
+    <hop>
+      <from>Imputar nulos</from>
+      <to>Ordenar versiones</to>
+      <enabled>Y</enabled>
+    </hop>
+    <hop>
+      <from>Ordenar versiones</from>
+      <to>Una fila por clave</to>
+      <enabled>Y</enabled>
+    </hop>
+    <hop>
+      <from>Una fila por clave</from>
+      <to>Cargar staging</to>
+      <enabled>Y</enabled>
+    </hop>
+  </order>
+  <step>
+    <name>Marca de agua</name>
+    <type>TableInput</type>
+    <distribute>Y</distribute>
+    <copies>1</copies>
+    <connection>Destino staging</connection>
+    <sql>SELECT coalesce(max(fecha_actualizacion), timestamp '0001-01-01') AS desde FROM public.stg_transacciones</sql>
+    <limit>0</limit>
+    <execute_each_row>N</execute_each_row>
+    <variables_active>N</variables_active>
+    <GUI>
+      <xloc>60</xloc>
+      <yloc>70</yloc>
+      <draw>Y</draw>
+    </GUI>
+  </step>
+  <step>
+    <name>Leer versiones</name>
+    <type>TableInput</type>
+    <distribute>Y</distribute>
+    <copies>1</copies>
+    <connection>Origen OLTP</connection>
+    <sql>SELECT id_transaccion, btrim(id_cliente) AS id_cliente, monto_total,
+       fecha_transaccion, nullif(btrim(estado), '') AS estado,
+       fecha_actualizacion, id_version
+FROM public.transacciones_origen
+WHERE fecha_actualizacion &gt;= ?</sql>
+    <limit>0</limit>
+    <lookup>Marca de agua</lookup>
+    <execute_each_row>Y</execute_each_row>
+    <variables_active>N</variables_active>
+    <GUI>
+      <xloc>225</xloc>
+      <yloc>70</yloc>
+      <draw>Y</draw>
+    </GUI>
+  </step>
+  <step>
+    <name>Definir tipos</name>
+    <type>SelectValues</type>
+    <distribute>Y</distribute>
+    <copies>1</copies>
+    <GUI>
+      <xloc>390</xloc>
+      <yloc>70</yloc>
+      <draw>Y</draw>
+    </GUI>
+    <fields>
+      <field>
+        <name>id_transaccion</name>
+      </field>
+      <field>
+        <name>id_cliente</name>
+      </field>
+      <field>
+        <name>monto_total</name>
+      </field>
+      <field>
+        <name>fecha_transaccion</name>
+      </field>
+      <field>
+        <name>estado</name>
+      </field>
+      <field>
+        <name>fecha_actualizacion</name>
+      </field>
+      <field>
+        <name>id_version</name>
+      </field>
+      <select_unspecified>N</select_unspecified>
+      <meta>
+        <name>monto_total</name>
+        <rename>monto_total</rename>
+        <type>BigNumber</type>
+        <length>-2</length>
+        <precision>2</precision>
+        <conversion_mask />
+        <date_format_lenient>false</date_format_lenient>
+        <storage_type>normal</storage_type>
+      </meta>
+      <meta>
+        <name>fecha_transaccion</name>
+        <rename>fecha_transaccion</rename>
+        <type>Date</type>
+        <length>-2</length>
+        <precision>-2</precision>
+        <conversion_mask>yyyy-MM-dd</conversion_mask>
+        <date_format_lenient>false</date_format_lenient>
+        <storage_type>normal</storage_type>
+      </meta>
+      <meta>
+        <name>fecha_actualizacion</name>
+        <rename>fecha_actualizacion</rename>
+        <type>Timestamp</type>
+        <length>-2</length>
+        <precision>-2</precision>
+        <conversion_mask>yyyy-MM-dd HH:mm:ss.SSS</conversion_mask>
+        <date_format_lenient>false</date_format_lenient>
+        <storage_type>normal</storage_type>
+      </meta>
+    </fields>
+  </step>
+  <step>
+    <name>Normalizar N/A</name>
+    <type>NullIf</type>
+    <distribute>Y</distribute>
+    <copies>1</copies>
+    <GUI>
+      <xloc>555</xloc>
+      <yloc>70</yloc>
+      <draw>Y</draw>
+    </GUI>
+    <fields>
+      <field>
+        <name>estado</name>
+        <value>N/A</value>
+      </field>
+    </fields>
+  </step>
+  <step>
+    <name>Imputar nulos</name>
+    <type>IfNull</type>
+    <distribute>Y</distribute>
+    <copies>1</copies>
+    <selectFields>Y</selectFields>
+    <selectValuesType>N</selectValuesType>
+    <GUI>
+      <xloc>555</xloc>
+      <yloc>220</yloc>
+      <draw>Y</draw>
+    </GUI>
+    <fields>
+      <field>
+        <name>monto_total</name>
+        <value>0</value>
+        <mask />
+        <set_empty_string>N</set_empty_string>
+      </field>
+      <field>
+        <name>estado</name>
+        <value>No Registrado</value>
+        <mask />
+        <set_empty_string>N</set_empty_string>
+      </field>
+    </fields>
+  </step>
+  <step>
+    <name>Ordenar versiones</name>
+    <type>SortRows</type>
+    <distribute>Y</distribute>
+    <copies>1</copies>
+    <directory>${java.io.tmpdir}</directory>
+    <prefix>ingesta</prefix>
+    <sort_size>100000</sort_size>
+    <compress>N</compress>
+    <unique_rows>N</unique_rows>
+    <GUI>
+      <xloc>390</xloc>
+      <yloc>220</yloc>
+      <draw>Y</draw>
+    </GUI>
+    <fields>
+      <field>
+        <name>id_transaccion</name>
+        <ascending>Y</ascending>
+        <case_sensitive>N</case_sensitive>
+        <presorted>N</presorted>
+      </field>
+      <field>
+        <name>fecha_actualizacion</name>
+        <ascending>N</ascending>
+        <case_sensitive>N</case_sensitive>
+        <presorted>N</presorted>
+      </field>
+      <field>
+        <name>id_version</name>
+        <ascending>N</ascending>
+        <case_sensitive>N</case_sensitive>
+        <presorted>N</presorted>
+      </field>
+    </fields>
+  </step>
+  <step>
+    <name>Una fila por clave</name>
+    <type>Unique</type>
+    <distribute>Y</distribute>
+    <copies>1</copies>
+    <count_rows>N</count_rows>
+    <reject_duplicate_row>N</reject_duplicate_row>
+    <GUI>
+      <xloc>225</xloc>
+      <yloc>220</yloc>
+      <draw>Y</draw>
+    </GUI>
+    <fields>
+      <field>
+        <name>id_transaccion</name>
+        <case_insensitive>N</case_insensitive>
+      </field>
+    </fields>
+  </step>
+  <step>
+    <name>Cargar staging</name>
+    <type>TableOutput</type>
+    <distribute>Y</distribute>
+    <copies>1</copies>
+    <connection>Destino staging</connection>
+    <schema>public</schema>
+    <table>stg_transacciones</table>
+    <commit>0</commit>
+    <truncate>N</truncate>
+    <ignore_errors>N</ignore_errors>
+    <use_batch>N</use_batch>
+    <specify_fields>Y</specify_fields>
+    <GUI>
+      <xloc>60</xloc>
+      <yloc>220</yloc>
+      <draw>Y</draw>
+    </GUI>
+    <fields>
+      <field>
+        <column_name>id_transaccion</column_name>
+        <stream_name>id_transaccion</stream_name>
+      </field>
+      <field>
+        <column_name>id_cliente</column_name>
+        <stream_name>id_cliente</stream_name>
+      </field>
+      <field>
+        <column_name>monto_total</column_name>
+        <stream_name>monto_total</stream_name>
+      </field>
+      <field>
+        <column_name>fecha_transaccion</column_name>
+        <stream_name>fecha_transaccion</stream_name>
+      </field>
+      <field>
+        <column_name>estado</column_name>
+        <stream_name>estado</stream_name>
+      </field>
+      <field>
+        <column_name>fecha_actualizacion</column_name>
+        <stream_name>fecha_actualizacion</stream_name>
+      </field>
+    </fields>
+  </step>
+</transformation>

@@ -1,0 +1,8 @@
+2026-11-26 20:33:12.641 - Marca de agua.0 - Finished processing (I=1, O=0, R=0, W=1, U=0, E=0)
+2026-11-26 20:33:12.822 - Leer versiones.0 - Finished processing (I=13, O=0, R=1, W=13, U=0, E=0)
+2026-11-26 20:33:12.823 - Definir tipos.0 - Finished processing (I=0, O=0, R=13, W=13, U=0, E=0)
+2026-11-26 20:33:12.826 - Normalizar N/A.0 - Finished processing (I=0, O=0, R=13, W=13, U=0, E=0)
+2026-11-26 20:33:12.830 - Imputar nulos.0 - Finished processing (I=0, O=0, R=13, W=13, U=0, E=0)
+2026-11-26 20:33:12.834 - Ordenar versiones.0 - Finished processing (I=0, O=0, R=13, W=13, U=0, E=0)
+2026-11-26 20:33:12.838 - Una fila por clave.0 - Finished processing (I=0, O=0, R=13, W=10, U=0, E=0)
+2026-11-26 20:33:12.852 - Cargar staging.0 - Finished processing (I=0, O=10, R=10, W=10, U=0, E=0)
